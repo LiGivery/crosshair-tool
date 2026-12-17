@@ -1,0 +1,16 @@
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# PyInstaller 打包生成的文件
+build/
+dist/
+*.spec
+
+# PyCharm 配置
+.idea/
