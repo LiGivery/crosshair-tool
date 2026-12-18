@@ -1,8 +1,8 @@
 import sys
 from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
                              QLabel, QSlider, QPushButton, QFrame, QGroupBox,
-                             QSpinBox, QAbstractSpinBox)
-from PyQt5.QtGui import QPainter, QColor, QFont
+                             QSpinBox, QAbstractSpinBox, QColorDialog)
+from PyQt5.QtGui import QPainter, QColor, QFont, QRegion
 from PyQt5.QtCore import Qt, QPoint, QRect, QRectF, pyqtSignal
 # 开启高DPI支持
 QApplication.setAttribute(Qt.AA_EnableHighDpiScaling)
@@ -74,7 +74,8 @@ class LabeledSlider(QWidget):
 # ==========================================
 # 1. 全屏准星覆盖层类
 # ==========================================
-def draw_crosshair(painter, cx, cy, gap, length, thickness, color):
+def draw_crosshair(painter, cx, cy, gap, length, thickness, color,
+                   outline_width=0, outline_color=None):
     if length == 0:
         return
 
@@ -88,13 +89,27 @@ def draw_crosshair(painter, cx, cy, gap, length, thickness, color):
     near, far = sorted((gap, gap + length))
     span = far - near
 
+    body = QRegion()
+    outline = QRegion()
     for x, y, width, height in (
         (left - far, top - half, span, thickness),
         (cx + near, top - half, span, thickness),
         (left - half, top - far, thickness, span),
         (left - half, cy + near, thickness, span),
     ):
-        painter.fillRect(QRectF(x / scale, y / scale, width / scale, height / scale), color)
+        rect = QRect(x, y, width, height)
+        body |= QRegion(rect)
+        if outline_width and outline_color.alpha():
+            outline |= QRegion(rect.adjusted(
+                -outline_width, -outline_width, outline_width, outline_width
+            ))
+
+    for region, fill in ((outline - body, outline_color), (body, color)):
+        for rect in region.rects():
+            painter.fillRect(QRectF(
+                rect.x() / scale, rect.y() / scale,
+                rect.width() / scale, rect.height() / scale
+            ), fill)
 
 
 class CrosshairOverlay(QWidget):
@@ -117,14 +132,18 @@ class CrosshairOverlay(QWidget):
         self.length = 15
         self.thickness = 2
         self.color = QColor(255, 0, 0)
+        self.outline_width = 0
+        self.outline_color = None
         self.offset_x = 0
         self.offset_y = 0
 
-    def set_params(self, gap, length, thickness, color):
+    def set_params(self, gap, length, thickness, color, outline_width=0, outline_color=None):
         self.gap = gap
         self.length = length
         self.thickness = thickness
         self.color = color
+        self.outline_width = outline_width
+        self.outline_color = outline_color
         self.update()
 
     def set_offset(self, x, y):
@@ -138,7 +157,8 @@ class CrosshairOverlay(QWidget):
 
         cx = (self.screen_w // 2) + self.offset_x
         cy = (self.screen_h // 2) + self.offset_y
-        draw_crosshair(painter, cx, cy, self.gap, self.length, self.thickness, self.color)
+        draw_crosshair(painter, cx, cy, self.gap, self.length, self.thickness,
+                       self.color, self.outline_width, self.outline_color)
 
 
 # ==========================================
@@ -151,19 +171,24 @@ class PreviewWidget(QWidget):
         self.setStyleSheet("background-color: #1e1e1e; border: 1px solid #333333; border-radius: 5px;")
         self.gap, self.length, self.thickness = 5, 15, 2
         self.color = QColor(255, 0, 0)
+        self.outline_width = 0
+        self.outline_color = None
 
-    def update_preview(self, gap, length, thickness, color):
+    def update_preview(self, gap, length, thickness, color, outline_width=0, outline_color=None):
         self.gap = gap
         self.length = length
         self.thickness = thickness
         self.color = color
+        self.outline_width = outline_width
+        self.outline_color = outline_color
         self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, False)
         cx, cy = self.width() // 2, self.height() // 2
-        draw_crosshair(painter, cx, cy, self.gap, self.length, self.thickness, self.color)
+        draw_crosshair(painter, cx, cy, self.gap, self.length, self.thickness,
+                       self.color, self.outline_width, self.outline_color)
 
 
 # ==========================================
@@ -178,8 +203,7 @@ class ControlPanel(QWidget):
         self.is_overlay_visible = True
 
         self.setWindowTitle("准星控制面板")
-        # 【修改1】：把高度从 500 降到 360 左右，消除底部留白
-        self.setFixedSize(850, 360)
+        self.setFixedSize(850, 510)
         self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
 
         self.setStyleSheet("""
@@ -301,9 +325,27 @@ class ControlPanel(QWidget):
         shape_layout.addWidget(self.slider_gap)
         shape_layout.addWidget(self.slider_length)
         shape_layout.addWidget(self.slider_thickness)
+        self.slider_body_opacity = LabeledSlider("不透明度", 0, 100, 100)
+        self.slider_body_opacity.spinbox.setSuffix("%")
+        shape_layout.addWidget(self.slider_body_opacity)
 
         group_shape.setLayout(shape_layout)
         middle_layout.addWidget(group_shape)
+
+        self.outline_group = QGroupBox("准星轮廓")
+        self.outline_group.setCheckable(True)
+        self.outline_group.setChecked(False)
+        outline_layout = QVBoxLayout(self.outline_group)
+        self.outline_color = QColor(Qt.black)
+        self.outline_color_button = QPushButton("轮廓颜色")
+        self.outline_color_button.clicked.connect(self.choose_outline_color)
+        self.slider_outline_width = LabeledSlider("轮廓粗细", 1, 10, 1)
+        self.slider_outline_opacity = LabeledSlider("不透明度", 0, 100, 100)
+        self.slider_outline_opacity.spinbox.setSuffix("%")
+        outline_layout.addWidget(self.outline_color_button)
+        outline_layout.addWidget(self.slider_outline_width)
+        outline_layout.addWidget(self.slider_outline_opacity)
+        middle_layout.addWidget(self.outline_group)
 
         middle_layout.addSpacing(15)
         self.btn_toggle = QPushButton("隐藏准星 (快捷键 F8)")
@@ -379,15 +421,30 @@ class ControlPanel(QWidget):
 
         # ================= 绑定事件 =================
         sliders = [self.slider_gap, self.slider_length, self.slider_thickness,
-                   self.slider_r, self.slider_g, self.slider_b]
+                   self.slider_r, self.slider_g, self.slider_b, self.slider_body_opacity,
+                   self.slider_outline_width, self.slider_outline_opacity]
         for s in sliders:
             s.valueChanged().connect(self.update_all)
+        self.outline_group.toggled.connect(self.update_all)
 
+        self.update_outline_swatch()
         self.update_all()
         self.overlay.hide()
         self.overlay.show()
 
-    # 下面的逻辑函数完全保持不变
+    def choose_outline_color(self):
+        color = QColorDialog.getColor(self.outline_color, self, "轮廓颜色")
+        if color.isValid():
+            self.outline_color = color
+            self.update_outline_swatch()
+            self.update_all()
+
+    def update_outline_swatch(self):
+        foreground = "#000" if self.outline_color.lightness() > 145 else "#fff"
+        self.outline_color_button.setStyleSheet(
+            f"background-color: {self.outline_color.name()}; color: {foreground};"
+        )
+
     def update_all(self):
         gap = self.slider_gap.value()
         length = self.slider_length.value()
@@ -397,10 +454,14 @@ class ControlPanel(QWidget):
         g = self.slider_g.value()
         b = self.slider_b.value()
         color = QColor(r, g, b)
+        color.setAlphaF(self.slider_body_opacity.value() / 100)
+        outline_color = QColor(self.outline_color)
+        outline_color.setAlphaF(self.slider_outline_opacity.value() / 100)
+        outline_width = self.slider_outline_width.value() if self.outline_group.isChecked() else 0
 
         self.color_block.setStyleSheet(f"background-color: rgb({r},{g},{b}); border-radius: 4px;")
-        self.preview.update_preview(gap, length, thickness, color)
-        self.overlay.set_params(gap, length, thickness, color)
+        self.preview.update_preview(gap, length, thickness, color, outline_width, outline_color)
+        self.overlay.set_params(gap, length, thickness, color, outline_width, outline_color)
 
     def move_offset(self, dx, dy):
         self.offset_x += dx
