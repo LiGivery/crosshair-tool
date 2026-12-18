@@ -82,14 +82,17 @@ def draw_crosshair(painter, cx, cy, gap, length, thickness, color):
     scale = painter.device().devicePixelRatioF()
     cx, cy = round(cx * scale), round(cy * scale)
     half = thickness // 2
+    # Odd widths are centered on the upper-left pixel of the central 2x2.
+    odd = thickness % 2
+    left, top = cx - odd, cy - odd
     near, far = sorted((gap, gap + length))
     span = far - near
 
     for x, y, width, height in (
-        (cx - far, cy - half, span, thickness),
-        (cx + near, cy - half, span, thickness),
-        (cx - half, cy - far, thickness, span),
-        (cx - half, cy + near, thickness, span),
+        (left - far, top - half, span, thickness),
+        (cx + near, top - half, span, thickness),
+        (left - half, top - far, thickness, span),
+        (left - half, cy + near, thickness, span),
     ):
         painter.fillRect(QRectF(x / scale, y / scale, width / scale, height / scale), color)
 
