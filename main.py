@@ -2,8 +2,8 @@ import sys
 from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
                              QLabel, QSlider, QPushButton, QFrame, QGroupBox,
                              QSpinBox, QAbstractSpinBox)
-from PyQt5.QtGui import QPainter, QPen, QColor, QFont
-from PyQt5.QtCore import Qt, QPoint, QRect, pyqtSignal
+from PyQt5.QtGui import QPainter, QColor, QFont
+from PyQt5.QtCore import Qt, QPoint, QRect, QRectF, pyqtSignal
 # 开启高DPI支持
 QApplication.setAttribute(Qt.AA_EnableHighDpiScaling)
 QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
@@ -74,6 +74,26 @@ class LabeledSlider(QWidget):
 # ==========================================
 # 1. 全屏准星覆盖层类
 # ==========================================
+def draw_crosshair(painter, cx, cy, gap, length, thickness, color):
+    if length == 0:
+        return
+
+    # Align the rectangles to physical pixels even at fractional display scales.
+    scale = painter.device().devicePixelRatioF()
+    cx, cy = round(cx * scale), round(cy * scale)
+    half = thickness // 2
+    near, far = sorted((gap, gap + length))
+    span = far - near
+
+    for x, y, width, height in (
+        (cx - far, cy - half, span, thickness),
+        (cx + near, cy - half, span, thickness),
+        (cx - half, cy - far, thickness, span),
+        (cx - half, cy + near, thickness, span),
+    ):
+        painter.fillRect(QRectF(x / scale, y / scale, width / scale, height / scale), color)
+
+
 class CrosshairOverlay(QWidget):
     def __init__(self):
         super().__init__()
@@ -113,19 +133,9 @@ class CrosshairOverlay(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, False)
 
-        pen = QPen(self.color)
-        pen.setWidth(self.thickness)
-        pen.setCapStyle(Qt.SquareCap)
-        painter.setPen(pen)
-
         cx = (self.screen_w // 2) + self.offset_x
         cy = (self.screen_h // 2) + self.offset_y
-        g, l = self.gap, self.length
-
-        painter.drawLine(cx - g - l, cy, cx - g, cy)
-        painter.drawLine(cx + g, cy, cx + g + l, cy)
-        painter.drawLine(cx, cy - g - l, cx, cy - g)
-        painter.drawLine(cx, cy + g, cx, cy + g + l)
+        draw_crosshair(painter, cx, cy, self.gap, self.length, self.thickness, self.color)
 
 
 # ==========================================
@@ -149,18 +159,8 @@ class PreviewWidget(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, False)
-        pen = QPen(self.color)
-        pen.setWidth(self.thickness)
-        pen.setCapStyle(Qt.SquareCap)
-        painter.setPen(pen)
-
         cx, cy = self.width() // 2, self.height() // 2
-        g, l = self.gap, self.length
-
-        painter.drawLine(cx - g - l, cy, cx - g, cy)
-        painter.drawLine(cx + g, cy, cx + g + l, cy)
-        painter.drawLine(cx, cy - g - l, cx, cy - g)
-        painter.drawLine(cx, cy + g, cx, cy + g + l)
+        draw_crosshair(painter, cx, cy, self.gap, self.length, self.thickness, self.color)
 
 
 # ==========================================
@@ -291,8 +291,8 @@ class ControlPanel(QWidget):
         shape_layout = QVBoxLayout()
         shape_layout.setSpacing(15)
 
-        self.slider_gap = LabeledSlider("中心间隙:", -20, 50, 4, spin_min=-9999, spin_max=9999)
-        self.slider_length = LabeledSlider("线条长度:", -50, 100, 6, spin_min=-9999, spin_max=9999)
+        self.slider_gap = LabeledSlider("中心间隙:", -20, 20, 2)
+        self.slider_length = LabeledSlider("线条长度:", -20, 20, 6)
         self.slider_thickness = LabeledSlider("线条粗细:", 1, 15, 2, spin_min=1, spin_max=9999)
 
         shape_layout.addWidget(self.slider_gap)
