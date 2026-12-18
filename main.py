@@ -294,8 +294,8 @@ class ControlPanel(QWidget):
         shape_layout = QVBoxLayout()
         shape_layout.setSpacing(15)
 
-        self.slider_gap = LabeledSlider("中心间隙:", -20, 20, 2)
-        self.slider_length = LabeledSlider("线条长度:", -20, 20, 6)
+        self.slider_gap = LabeledSlider("中心间隙:", -20, 20, 2, spin_min=-9999, spin_max=9999)
+        self.slider_length = LabeledSlider("线条长度:", -20, 20, 6, spin_min=-9999, spin_max=9999)
         self.slider_thickness = LabeledSlider("线条粗细:", 1, 15, 2, spin_min=1, spin_max=9999)
 
         shape_layout.addWidget(self.slider_gap)
