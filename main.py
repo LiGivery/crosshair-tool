@@ -1,7 +1,7 @@
 import sys
-from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
+from PyQt5.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
                              QLabel, QSlider, QPushButton, QFrame, QGroupBox,
-                             QSpinBox, QAbstractSpinBox, QColorDialog)
+                             QSpinBox, QAbstractSpinBox)
 from PyQt5.QtGui import QPainter, QColor, QFont, QRegion
 from PyQt5.QtCore import Qt, QPoint, QRect, QRectF, pyqtSignal
 # 开启高DPI支持
@@ -165,14 +165,36 @@ class CrosshairOverlay(QWidget):
 # 2. 准星预览小部件
 # ==========================================
 class PreviewWidget(QWidget):
+    BACKGROUND_COLORS = (
+        "#1e1e1e", "#ce9398", "#d9aa87", "#a9bda9",
+        "#91b9b8", "#9eb5c9", "#b9aaca",
+    )
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(150, 150)
-        self.setStyleSheet("background-color: #1e1e1e; border: 1px solid #333333; border-radius: 5px;")
+        self.background_index = 0
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        for arrow, step, label in (("‹", -1, "上一个背景颜色"), ("›", 1, "下一个背景颜色")):
+            button = QPushButton(arrow)
+            button.setFixedSize(34, 34)
+            button.setStyleSheet("font-size: 20px; padding: 0;")
+            button.setAccessibleName(label)
+            button.setToolTip(label)
+            button.clicked.connect(lambda checked=False, delta=step: self.cycle_background(delta))
+            if step == 1:
+                layout.addStretch()
+            layout.addWidget(button, alignment=Qt.AlignVCenter)
+
         self.gap, self.length, self.thickness = 5, 15, 2
         self.color = QColor(255, 0, 0)
         self.outline_width = 0
         self.outline_color = None
+
+    def cycle_background(self, step):
+        self.background_index = (self.background_index + step) % len(self.BACKGROUND_COLORS)
+        self.update()
 
     def update_preview(self, gap, length, thickness, color, outline_width=0, outline_color=None):
         self.gap = gap
@@ -185,8 +207,14 @@ class PreviewWidget(QWidget):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, False)
         cx, cy = self.width() // 2, self.height() // 2
+        side = self.width() / 2
+        background = QRectF(cx - side / 2, cy - side / 2, side, side)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(self.BACKGROUND_COLORS[self.background_index]))
+        painter.drawRoundedRect(background, 5, 5)
+        painter.setRenderHint(QPainter.Antialiasing, False)
         draw_crosshair(painter, cx, cy, self.gap, self.length, self.thickness,
                        self.color, self.outline_width, self.outline_color)
 
@@ -203,7 +231,7 @@ class ControlPanel(QWidget):
         self.is_overlay_visible = True
 
         self.setWindowTitle("准星控制面板")
-        self.setFixedSize(850, 510)
+        self.resize(850, 510)
         self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
 
         self.setStyleSheet("""
@@ -327,7 +355,6 @@ class ControlPanel(QWidget):
         shape_layout.addWidget(self.slider_thickness)
         self.slider_body_opacity = LabeledSlider("不透明度", 0, 100, 100)
         self.slider_body_opacity.spinbox.setSuffix("%")
-        shape_layout.addWidget(self.slider_body_opacity)
 
         group_shape.setLayout(shape_layout)
         middle_layout.addWidget(group_shape)
@@ -336,15 +363,25 @@ class ControlPanel(QWidget):
         self.outline_group.setCheckable(True)
         self.outline_group.setChecked(False)
         outline_layout = QVBoxLayout(self.outline_group)
-        self.outline_color = QColor(Qt.black)
-        self.outline_color_button = QPushButton("轮廓颜色")
-        self.outline_color_button.clicked.connect(self.choose_outline_color)
-        self.slider_outline_width = LabeledSlider("轮廓粗细", 1, 10, 1)
+        outline_layout.setSpacing(10)
+        self.outline_rgb = [
+            LabeledSlider(label, 0, 255, 0)
+            for label in ("R (红):", "G (绿):", "B (蓝):")
+        ]
         self.slider_outline_opacity = LabeledSlider("不透明度", 0, 100, 100)
         self.slider_outline_opacity.spinbox.setSuffix("%")
-        outline_layout.addWidget(self.outline_color_button)
-        outline_layout.addWidget(self.slider_outline_width)
-        outline_layout.addWidget(self.slider_outline_opacity)
+        self.slider_outline_width = LabeledSlider("轮廓粗细", 1, 10, 1)
+        for slider in (*self.outline_rgb, self.slider_outline_opacity, self.slider_outline_width):
+            outline_layout.addWidget(slider)
+
+        outline_preview = QHBoxLayout()
+        outline_preview.addWidget(QLabel("当前颜色:"))
+        self.outline_color_swatch = QFrame()
+        self.outline_color_swatch.setFixedSize(80, 24)
+        self.outline_color_swatch.setAccessibleName("当前轮廓颜色")
+        outline_preview.addWidget(self.outline_color_swatch)
+        outline_preview.addStretch()
+        outline_layout.addLayout(outline_preview)
         middle_layout.addWidget(self.outline_group)
 
         middle_layout.addSpacing(15)
@@ -372,6 +409,7 @@ class ControlPanel(QWidget):
         color_layout.addWidget(self.slider_r)
         color_layout.addWidget(self.slider_g)
         color_layout.addWidget(self.slider_b)
+        color_layout.addWidget(self.slider_body_opacity)
 
         h_color = QHBoxLayout()
         h_color.addWidget(QLabel("当前颜色:"))
@@ -388,7 +426,7 @@ class ControlPanel(QWidget):
         group_offset = QGroupBox("位置微调")
         offset_layout = QVBoxLayout()
 
-        grid_offset = QHBoxLayout()
+        grid_offset = QGridLayout()
         btn_up = QPushButton("↑")
         btn_down = QPushButton("↓")
         btn_left = QPushButton("←")
@@ -402,11 +440,13 @@ class ControlPanel(QWidget):
         btn_right.clicked.connect(lambda: self.move_offset(1, 0))
         btn_reset.clicked.connect(self.reset_offset)
 
-        grid_offset.addWidget(btn_up)
-        grid_offset.addWidget(btn_down)
-        grid_offset.addWidget(btn_left)
-        grid_offset.addWidget(btn_right)
-        grid_offset.addWidget(btn_reset)
+        grid_offset.addWidget(btn_up, 0, 1)
+        grid_offset.addWidget(btn_left, 1, 0)
+        grid_offset.addWidget(btn_reset, 1, 1)
+        grid_offset.addWidget(btn_right, 1, 2)
+        grid_offset.addWidget(btn_down, 2, 1)
+        for column in range(3):
+            grid_offset.setColumnStretch(column, 1)
 
         self.lbl_offset = QLabel("当前偏移: X=0, Y=0")
         self.lbl_offset.setAlignment(Qt.AlignCenter)
@@ -422,28 +462,14 @@ class ControlPanel(QWidget):
         # ================= 绑定事件 =================
         sliders = [self.slider_gap, self.slider_length, self.slider_thickness,
                    self.slider_r, self.slider_g, self.slider_b, self.slider_body_opacity,
-                   self.slider_outline_width, self.slider_outline_opacity]
+                   *self.outline_rgb, self.slider_outline_opacity, self.slider_outline_width]
         for s in sliders:
             s.valueChanged().connect(self.update_all)
         self.outline_group.toggled.connect(self.update_all)
 
-        self.update_outline_swatch()
         self.update_all()
         self.overlay.hide()
         self.overlay.show()
-
-    def choose_outline_color(self):
-        color = QColorDialog.getColor(self.outline_color, self, "轮廓颜色")
-        if color.isValid():
-            self.outline_color = color
-            self.update_outline_swatch()
-            self.update_all()
-
-    def update_outline_swatch(self):
-        foreground = "#000" if self.outline_color.lightness() > 145 else "#fff"
-        self.outline_color_button.setStyleSheet(
-            f"background-color: {self.outline_color.name()}; color: {foreground};"
-        )
 
     def update_all(self):
         gap = self.slider_gap.value()
@@ -455,8 +481,12 @@ class ControlPanel(QWidget):
         b = self.slider_b.value()
         color = QColor(r, g, b)
         color.setAlphaF(self.slider_body_opacity.value() / 100)
-        outline_color = QColor(self.outline_color)
+        outline_color = QColor(*(slider.value() for slider in self.outline_rgb))
         outline_color.setAlphaF(self.slider_outline_opacity.value() / 100)
+        self.outline_color_swatch.setStyleSheet(
+            f"background-color: rgba{outline_color.getRgb()};"
+            "border: 1px solid #888; border-radius: 4px;"
+        )
         outline_width = self.slider_outline_width.value() if self.outline_group.isChecked() else 0
 
         self.color_block.setStyleSheet(f"background-color: rgb({r},{g},{b}); border-radius: 4px;")

@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(0, 4, 0, 0),
-    prodvers=(0, 4, 0, 0),
+    filevers=(0, 5, 0, 0),
+    prodvers=(0, 5, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -15,13 +15,13 @@ VSVersionInfo(
       StringTable(
         u'040904B0',
         [StringStruct(u'CompanyName', u'YourName'),
-        StringStruct(u'FileDescription', u'自定义准星工具（准星轮廓和透明度调整）'),
-        StringStruct(u'FileVersion', u'0.4.0.0'),
+        StringStruct(u'FileDescription', u'自定义准星工具（界面交互微调与预览背景调色）'),
+        StringStruct(u'FileVersion', u'0.5.0.0'),
         StringStruct(u'InternalName', u'CrosshairApp'),
         StringStruct(u'LegalCopyright', u'Copyright (C) 2024'),
         StringStruct(u'OriginalFilename', u'Crosshair.exe'),
         StringStruct(u'ProductName', u'Crosshair App'),
-        StringStruct(u'ProductVersion', u'0.4.0.0')])
+        StringStruct(u'ProductVersion', u'0.5.0.0')])
       ]),
     VarFileInfo([VarStruct(u'Translation', [1033, 1200])])
   ]
