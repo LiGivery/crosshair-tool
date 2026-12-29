@@ -13,5 +13,8 @@ dist/
 *.spec
 !/Crosshair.spec
 
+# 本地准星预设
+/Crosshair_Preset/
+
 # PyCharm 配置
 .idea/
